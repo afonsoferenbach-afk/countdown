@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Build for the iOS Simulator
+        run: |
+          xcodebuild -project Countdown.xcodeproj -scheme Countdown \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build an unsigned IPA for sideloading
+        run: |
+          xcodebuild -project Countdown.xcodeproj -scheme Countdown \
+            -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Countdown.app Payload/
+          zip -qry Countdown-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Countdown-unsigned-ipa
+          path: Countdown-unsigned.ipa
